@@ -48,7 +48,9 @@ class GoveeClient:
         Pass Home Assistant's shared `http_client` so no SSL context has to be
         created (which does blocking I/O) inside the event loop.
         """
-        self.auth_token = auth_token
+        # Accept the Authorization header value as copied ("Bearer <token>")
+        # as well as the bare token; the prefix is added in _headers.
+        self.auth_token = auth_token.strip().removeprefix("Bearer ").strip()
         self.client_id = client_id
         self.api_url = api_url or self.DEFAULT_API_URL
         self.user_agent = user_agent or self.DEFAULT_USER_AGENT
