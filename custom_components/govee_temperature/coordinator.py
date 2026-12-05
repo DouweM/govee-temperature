@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
@@ -32,6 +33,7 @@ class GoveeTemperatureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = GoveeClient(
             auth_token=entry.data[CONF_AUTH_TOKEN],
             client_id=entry.data[CONF_CLIENT_ID],
+            http_client=get_async_client(hass),
         )
 
         scan_interval = entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)

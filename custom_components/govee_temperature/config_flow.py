@@ -12,8 +12,11 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.httpx_client import get_async_client
 
+from .client import GoveeAuthenticationError
 from .client import GoveeClient
+from .client import GoveeClientError
 from .const import CONF_AUTH_TOKEN
 from .const import CONF_CLIENT_ID
 from .const import DEFAULT_SCAN_INTERVAL
@@ -35,28 +38,29 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
     """Validate the user input allows us to connect."""
+    client = GoveeClient(
+        auth_token=data[CONF_AUTH_TOKEN],
+        client_id=data[CONF_CLIENT_ID],
+        http_client=get_async_client(hass),
+    )
+
     try:
-        client = GoveeClient(
-            auth_token=data[CONF_AUTH_TOKEN],
-            client_id=data[CONF_CLIENT_ID],
-        )
-
         devices = await client.get_devices()
+    except GoveeAuthenticationError as err:
+        _LOGGER.warning("Govee API rejected the credentials: %s", err)
+        raise InvalidAuth from err
+    except GoveeClientError as err:
+        _LOGGER.warning("Failed to fetch devices from Govee API: %s", err)
+        raise CannotConnect from err
 
-        if not devices:
-            raise CannotConnect("No temperature devices found in Govee account")
+    if not devices:
+        _LOGGER.warning("No temperature devices found in Govee account")
+        raise CannotConnect("No temperature devices found in Govee account")
 
-        device_names = [device.name for device in devices]
-        _LOGGER.info("Found %d temperature devices: %s", len(devices), device_names)
+    device_names = [device.name for device in devices]
+    _LOGGER.info("Found %d temperature devices: %s", len(devices), device_names)
 
-        return {"title": f"Govee Temperature ({len(devices)} devices)"}
-
-    except Exception as err:
-        # The client raises HA exceptions directly
-        if "Authentication failed" in str(err):
-            raise InvalidAuth from err
-        else:
-            raise CannotConnect from err
+    return {"title": f"Govee Temperature ({len(devices)} devices)"}
 
 
 STEP_REAUTH_DATA_SCHEMA = vol.Schema(

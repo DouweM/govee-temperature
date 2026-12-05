@@ -140,7 +140,7 @@ The integration automatically handles:
 ### Common Issues
 
 **"Cannot Connect" Error**:
-- Verify your Bearer token is complete and starts with "Bearer "
+- Verify your Bearer token is complete (with or without the leading "Bearer ")
 - Ensure your Client ID is correct
 - Check that your Govee app is working normally
 
