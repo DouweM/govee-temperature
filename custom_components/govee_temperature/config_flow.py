@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.httpx_client import get_async_client
 
 from .client import GoveeClient
 from .const import CONF_AUTH_TOKEN
@@ -39,6 +40,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         client = GoveeClient(
             auth_token=data[CONF_AUTH_TOKEN],
             client_id=data[CONF_CLIENT_ID],
+            http_client=get_async_client(hass),
         )
 
         devices = await client.get_devices()

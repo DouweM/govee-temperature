@@ -41,14 +41,20 @@ class GoveeClient:
         user_agent: str | None = None,
         app_version: str | None = None,
         timeout: int = DEFAULT_TIMEOUT,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        """Initialize the Govee client."""
+        """Initialize the Govee client.
+
+        Pass Home Assistant's shared `http_client` so no SSL context has to be
+        created (which does blocking I/O) inside the event loop.
+        """
         self.auth_token = auth_token
         self.client_id = client_id
         self.api_url = api_url or self.DEFAULT_API_URL
         self.user_agent = user_agent or self.DEFAULT_USER_AGENT
         self.app_version = app_version or self.DEFAULT_APP_VERSION
         self.timeout = timeout
+        self._http_client = http_client
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -63,30 +69,35 @@ class GoveeClient:
     async def get_devices(self) -> list[GoveeDevice]:
         """Fetch all temperature/humidity devices from the API."""
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.get(self.api_url, headers=self._headers)
+            if self._http_client is not None:
+                response = await self._http_client.get(
+                    self.api_url, headers=self._headers, timeout=self.timeout
+                )
+            else:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    response = await client.get(self.api_url, headers=self._headers)
 
-                if response.status_code == 401:
-                    raise GoveeAuthenticationError("Authentication failed")
+            if response.status_code == 401:
+                raise GoveeAuthenticationError("Authentication failed")
 
-                response.raise_for_status()
-                data = response.json()
+            response.raise_for_status()
+            data = response.json()
 
-                # Check for auth errors in response body (API returns HTTP 200 with status 401)
-                response_status = data.get("status")
-                if response_status == 401:
-                    message = data.get("message", "Authentication failed")
-                    _LOGGER.debug("API returned auth error: %s", message)
-                    raise GoveeAuthenticationError(message)
+            # Check for auth errors in response body (API returns HTTP 200 with status 401)
+            response_status = data.get("status")
+            if response_status == 401:
+                message = data.get("message", "Authentication failed")
+                _LOGGER.debug("API returned auth error: %s", message)
+                raise GoveeAuthenticationError(message)
 
-                devices = []
-                for device_data in data.get("data", {}).get("devices", []):
-                    device = GoveeDevice.from_api_response(device_data)
-                    # Only include devices that have temperature data
-                    if device and device.data.temperature is not None:
-                        devices.append(device)
+            devices = []
+            for device_data in data.get("data", {}).get("devices", []):
+                device = GoveeDevice.from_api_response(device_data)
+                # Only include devices that have temperature data
+                if device and device.data.temperature is not None:
+                    devices.append(device)
 
-                return devices
+            return devices
 
         except httpx.HTTPStatusError as err:
             if err.response.status_code == 401:
